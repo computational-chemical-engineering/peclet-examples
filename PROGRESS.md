@@ -33,6 +33,24 @@ so `pall-ring-flow`'s freeze and the pack agree. To refresh both properly, rende
 **Next action.** Push, then watch the Publish job. Two files in the tree are NOT mine and must not
 be swept into a commit: `examples/trickle-flow-packing/render_rivulets_3d.py` and `run_rivulets.sh`.
 
+## bubble-column benchmark: column re-run at flow 0f0e2bd (2026-12-11)
+
+- [x] `benchmarks/bubble-column`: the D/h = 16 column re-run at `peclet.flow` 0f0e2bd (core 1.8.1
+      headers; RTX 5080): momentum advection, full viscous stress and the sharp viscous interface
+      stress, all defaults (19 272 band cells, 0 fallbacks). `data/peclet_closed.npz` replaced
+      (reduced by `scripts/peclet_reduce.py`; byte-identical to the campaign's reduction); TBF files
+      unchanged. Over t in [50, 150]: drift 0.8106 (9cb691a 0.8063; TBFsolver no smoothing 0.8114),
+      slip 0.8242 (0.8130; 0.8044), void core 0.0541, max 0.0814; gas volume -4.4e-12.
+      - New table `tbl-column`: every row mean +- batch-means SE (4 x 25 units). Liquid rows from the
+        profile mirror-averaged about the mid-plane (`LIQUID_PROFILE = "mirror"`; `"raw"` gives the
+        old one-sided rows). Wall downflow 0.119 +- 0.010 vs TBFsolver no smoothing 0.153 +- 0.010
+        (2.5 SE; same gap at 9cb691a). The raw max (0.175 at 9cb691a, 0.119 now) followed the wall
+        the slow circulation favoured. Window holds ~4-5 independent samples (correlation 13-28).
+      - Text: dated correction note (0.977 without advection -> 0.806 at 9cb691a -> 0.811), the
+        studies, D/h = 24 run and the t = 150 picture labelled as 9cb691a; cost rows labelled by
+        commit, 0f0e2bd timing pending (the run's 43 ms/step was on a loaded host, not quoted).
+      - Evidence: `bubble_column_perf/organize/f3/{F3_RESULT,F3B_PROFILE}.md`.
+
 ## VORONOI FLOW SOLVER EXAMPLES (2026-09-04)
 - [x] `examples/voronoi-taylor-green` — peclet.voro's covolume and collocated NS solvers on a
       jittered Voronoi mesh: energy decay vs exact, convergence table (collocated 2nd order).
