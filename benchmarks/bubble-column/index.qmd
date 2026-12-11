@@ -3,7 +3,7 @@ title: "A bubble column, run twice: peclet.flow vs TBFsolver"
 subtitle: "Sixteen deformable bubbles rising in a closed column between two walls, on the same grid from the same initial state, in peclet's multiple-marker VoF and in TBFsolver — the reference implementation of that method — with an isolated-bubble, a drafting-pair and a published-swarm check to say where they agree and where they do not."
 author: "Peclet"
 date: "2026-10-02"
-date-modified: "2026-10-26"
+date-modified: "2026-12-11"
 categories: [flow, VoF, bubbly flow, accuracy, performance, benchmark, validation]
 jupyter: python3
 resources:
@@ -30,17 +30,25 @@ Both runs use **the same 128 × 96 × 64 cubic grid, the same 16 bubble centres,
 parameters and the same closed-column forcing**, so every difference below is a difference of
 discretisation, not of set-up.
 
-![The column at $t = 150$ ($D/h = 16$), the end of the peclet run on this page: the sixteen
+![The column at $t = 150$ ($D/h = 16$), the end of the peclet run at 9cb691a (2026-10-25, before
+the sharp interface viscous stress; the picture has not been re-rendered from the current run): the sixteen
 bubbles, and behind them the liquid velocity along the column averaged over the depth (blue: down;
 orange: up). Bubbles that cross a periodic face are drawn whole.](figures/bubbles_t150.png){#fig-bubbles width=75%}
 
 ::: {.callout-important}
-## Correction, 2026-10-26
-An earlier version of this page ran peclet without momentum advection, which `peclet.flow` then
-did by default, and with the Laplacian form of the viscous term. Its peclet numbers were wrong,
-and so was its conclusion that the two codes differ in the column. The numbers here are with
-momentum advection and the full viscous stress (`peclet.flow` 9cb691a, 2026-10-25), except the
-CPU timings in [Cost](#cost), which are labelled.
+## Corrections
+**2026-10-26.** An earlier version of this page ran peclet without momentum advection, which
+`peclet.flow` then did by default, and with the Laplacian form of the viscous term. That inflated
+the column's mean drift to 0.977; with momentum advection and the full viscous stress
+(`peclet.flow` 9cb691a) it is 0.806. The conclusion that the two codes differ in the column was
+wrong.
+
+**2026-12-11.** The column at $D/h = 16$ is re-run at `peclet.flow` 0f0e2bd, which adds the sharp
+viscous interface stress to the defaults: drift 0.806 → 0.811, slip 0.813 → 0.824. The
+liquid-velocity rows are now taken from the profile averaged with its mirror image about the
+mid-plane, with a standard error ([below](#the-columns-structure)). The one-sided wall maximum
+quoted before (0.175) reported whichever wall the slow large-scale circulation favoured in the
+window. The cost tables are labelled with the commit they were measured at.
 :::
 
 ::: {.callout-note}
@@ -75,6 +83,7 @@ Reynolds number is about 31 (Loth 2008) — with density and viscosity ratios $\
 | forcing | $(\rho - \langle\rho\rangle)\,g$ along the column, and **zero net volume flux** |
 | run | $t = 0 \ldots 150\,\sqrt{D/g}$; statistics over $t \in [50, 150]$ |
 | pressure | exact variable-coefficient projection, MG-PCG to relative residual $10^{-8}$ |
+| peclet | `peclet.flow` 0f0e2bd, core 1.8.1; defaults: momentum advection, full viscous stress, sharp viscous interface stress |
 
 The zero-net-flux constraint makes this a *batch* column: without it, the liquid descending along
 the walls feels an upward wall friction that nothing balances, and the whole column develops a
@@ -82,7 +91,10 @@ growing net upflow. Both codes remove the mean volume flux every step (TBFsolver
 peclet `set_superficial_velocity(True, "x", 0.0)`).
 
 TBFsolver by default **smooths** density and viscosity across the interface; peclet does not.
-We ran TBFsolver both ways.
+We ran TBFsolver both ways. peclet runs with its defaults, all of which are on here: momentum
+advection, the full viscous stress $\nabla\cdot[\mu(\nabla u + \nabla u^T)]$, and the sharp
+viscous interface stress (the viscosity jump treated at the interface instead of averaged across
+it). The solver reports 19 272 interface-band cells for the sharp treatment and no fallbacks.
 
 ```{python}
 #| code-summary: "Data loading + shared figure style"
@@ -111,6 +123,42 @@ T0, T1 = 50.0, 150.0
 def first(a):                       # TBFsolver stores 3-vectors, peclet the vertical component
     a = np.asarray(a)
     return a[:, 0] if a.ndim == 2 else a
+
+
+# Liquid-velocity rows of the statistics table. "mirror": the window-mean profile averaged with its
+# mirror image about the mid-plane (y -> H - y), since the closed column is symmetric in the
+# statistical sense. "raw": the profile as it is, this page's definition before 2026-12-11; its
+# maximum reports whichever wall the slow large-scale circulation favours in the window.
+LIQUID_PROFILE = "mirror"
+N_BATCH = 4                         # standard errors from batch means: 4 batches of 25 time units
+
+
+def liquid_profile(um):
+    return 0.5 * (um + um[::-1]) if LIQUID_PROFILE == "mirror" else um
+
+
+def column_stats(z, t0, t1, last=True):
+    """Window [t0, t1] ([t0, t1) unless last) of one run: drift, slip, void and liquid rows."""
+    t = z["t"]
+    m = (t >= t0) & ((t <= t1) if last else (t < t1))
+    a, ul = z["alpha_y"][m], z["u_liq_y"][m]
+    slip = -(first(z["u_gas"][m]) - (a * ul).sum(1) / a.sum(1))
+    am, um = a.mean(axis=0), liquid_profile(ul.mean(axis=0))
+    ny = len(am)
+    core = slice(ny // 2 - ny // 8, ny // 2 + ny // 8)          # central quarter of the gap
+    return {"drift": z["rise_speed"][m].mean(), "slip": slip.mean(),
+            "alpha_core": am[core].mean(), "alpha_max": am.max(),
+            "ul_core": um[core].mean(), "ul_min": um.min(), "ul_max": um.max()}
+
+
+def column_stats_se(z):
+    """Statistics over [T0, T1] and their batch-means standard errors."""
+    full = column_stats(z, T0, T1)
+    edges = np.linspace(T0, T1, N_BATCH + 1)
+    batches = [column_stats(z, lo, hi, last=(i == N_BATCH - 1))
+               for i, (lo, hi) in enumerate(zip(edges[:-1], edges[1:]))]
+    se = {k: np.std([b[k] for b in batches], ddof=1) / np.sqrt(N_BATCH) for k in full}
+    return full, se
 ```
 
 ## Rise speed
@@ -129,31 +177,41 @@ ax.set_xlabel(r"$t\,\sqrt{g/D}$")
 ax.set_ylabel(r"drift velocity $/\sqrt{gD}$")
 ax.legend(loc="lower right")
 plt.show()
-
-for z, c, lab in RUNS:
-    m = (z["t"] >= T0) & (z["t"] <= T1)
-    a, ul = z["alpha_y"][m], z["u_liq_y"][m]
-    slip = -(first(z["u_gas"][m]) - (a * ul).sum(1) / a.sum(1))
-    w = z["rise_speed"][m]
-    print(f"{lab:24s} drift {w.mean():.3f} +- {w.std():.3f}   slip relative to the "
-          f"liquid around the gas {slip.mean():.3f}")
 ```
 
-peclet's mean drift, **0.806**, is **0.6 % below** TBFsolver's without smoothing (0.811) and 3.6 %
-above TBFsolver with smoothing (0.778). Measured against the liquid that surrounds the gas, the
-slip is 0.813 in peclet and 0.804 in TBFsolver without smoothing (+1.1 %). peclet does not smooth,
+```{python}
+#| label: tbl-column
+#| tbl-cap: "The column over t in [50, 150]: mean +- standard error from 4 batches of 25 time units. Liquid velocity positive downward; its rows from the profile averaged with its mirror image about the mid-plane (LIQUID_PROFILE)."
+ROWS = (("drift", "drift"), ("slip", "slip vs. liquid around the gas"),
+        ("alpha_core", "void fraction, core"), ("alpha_max", "void fraction, max"),
+        ("ul_core", "liquid velocity, core"), ("ul_min", "liquid velocity, min"),
+        ("ul_max", "liquid velocity, max (walls)"))
+stats = [column_stats_se(z) for z, _, _ in RUNS]
+print(f"{'':30s}" + "".join(f"{lab:>26s}" for _, _, lab in RUNS))
+for key, name in ROWS:
+    print(f"{name:30s}" + "".join(f"{f[key]:>17.4f} +- {se[key]:.4f}" for f, se in stats))
+print(f"liquid profile: {LIQUID_PROFILE}")
+```
+
+peclet's mean drift, **0.8106**, is **0.1 % below** TBFsolver's without smoothing (0.8114) and
+4.2 % above TBFsolver with smoothing (0.7781). Measured against the liquid that surrounds the gas, the
+slip is 0.824 in peclet and 0.804 in TBFsolver without smoothing (+2.5 %). peclet does not smooth,
 so the like-for-like comparison is with TBFsolver without smoothing.
+
+The standard errors in @tbl-column come from four batches of 25 time units. The liquid profile
+has an integrated correlation time of 13–28 time units, so the 100-unit window holds only about
+4–5 independent samples, and each standard error is itself rough (three degrees of freedom).
 
 ## The column's structure
 
 ```{python}
 #| label: fig-profiles
-#| fig-cap: "Plane-averaged void fraction (left) and liquid velocity along the column (right; positive = downward) across the wall-normal direction, averaged over the statistics window."
+#| fig-cap: "Plane-averaged void fraction (left) and liquid velocity along the column (right; positive = downward, averaged with its mirror image about the mid-plane) across the wall-normal direction, averaged over the statistics window."
 fig, axs = plt.subplots(1, 2, figsize=(7.5, 3.2))
 for z, c, lab in RUNS:
     m = (z["t"] >= T0) & (z["t"] <= T1)
     axs[0].plot(z["y"], z["alpha_y"][m].mean(axis=0), color=c, label=lab)
-    axs[1].plot(z["y"], z["u_liq_y"][m].mean(axis=0), color=c, label=lab)
+    axs[1].plot(z["y"], liquid_profile(z["u_liq_y"][m].mean(axis=0)), color=c, label=lab)
 axs[0].set_xlabel("$y/D$"); axs[0].set_ylabel(r"void fraction $\langle\alpha\rangle$")
 axs[1].set_xlabel("$y/D$"); axs[1].set_ylabel(r"liquid velocity $/\sqrt{gD}$")
 axs[0].legend(fontsize=8)
@@ -161,9 +219,18 @@ plt.tight_layout(); plt.show()
 ```
 
 Both codes put the gas in the core and keep it off the walls: over the central quarter of the gap
-the void fraction is 0.053 in peclet, 0.054 in TBFsolver without smoothing and 0.052 with it. The
-liquid comes down along both walls, at most 0.175 in peclet against 0.197 and 0.224 in TBFsolver,
-and is nearly at rest in the core in all three runs (below 0.01).
+the void fraction is 0.054 in peclet, 0.054 in TBFsolver without smoothing and 0.052 with it. The
+liquid comes down along both walls, at most 0.119 ± 0.010 in peclet against 0.153 ± 0.010 and
+0.130 ± 0.008 in TBFsolver without and with smoothing. In the core it is at rest within one
+standard error in all three runs.
+
+The column does not keep its liquid circulation symmetric over the window: for long stretches one
+wall carries more of the downflow than the other, and which wall changes between runs. The maximum
+of the profile as it is (`LIQUID_PROFILE = "raw"`) is 0.119 in peclet and 0.197 and 0.224 in
+TBFsolver, so it reports that state rather than the solver; averaging the profile with its mirror
+image removes it. peclet's wall downflow is then 0.034 below TBFsolver's without smoothing, about
+2.5 combined standard errors. The 9cb691a run, before the sharp interface stress, has a gap of the
+same size; it is at the edge of what one window resolves.
 
 ## Conservation
 
@@ -178,13 +245,14 @@ ax.set_xlabel(r"$t\,\sqrt{g/D}$"); ax.set_ylabel("relative gas volume change")
 ax.legend(); plt.show()
 ```
 
-peclet: $+2.7\times10^{-11}$ after 96 779 steps, with the pressure solved to $10^{-8}$. TBFsolver:
+peclet: $-4.4\times10^{-12}$ after 97 049 steps, with the pressure solved to $10^{-8}$. TBFsolver:
 $-1.2\,\%$ (with smoothing), $-1.4\times10^{-4}$ (without).
 
 ## The column taken apart
 
 The column mixes everything — single-bubble drag, wake interaction, near-contact — so we
-separated them. All peclet runs below use the same build as the column.
+separated them. The peclet runs below are at 9cb691a (2026-10-25): momentum advection and the full
+viscous stress, but the interface viscosity averaged, not sharp. They have not been re-run at 0f0e2bd.
 
 **One bubble.** In the same walled box, at $D/h = 16$; the terminal speed is the mean drift over the
 last ten time units (it still creeps up by about $10^{-3}$ per time unit at the end):
@@ -232,15 +300,16 @@ multiple-marker pair to $2\times10^{-6}D$ up to $t = 8.5$ and to $1.5\times10^{-
 At $t = 8.75$, with the film at $0.10D$ = 1.6 cells, its two bubbles merge. One colour field cannot
 keep this film open; the multiple markers can.
 
-**Many bubbles.** In the start-up transient peclet is 1.5–4 % below TBFsolver without smoothing at
-$D/h = 16$ and 1.5–3 % below at $D/h = 24$; peclet itself changes by less than 0.4 % between the two
-grids. The $D/h = 24$ runs end at $t = 60$, so their statistics window, $t \in [50, 60]$, is a
-tenth of the $D/h = 16$ one: we compare drift and slip there, not the noisier profiles.
+**Many bubbles.** In the start-up transient peclet is 1–3.5 % below TBFsolver without smoothing at
+$D/h = 16$ and 1.5–3 % below at $D/h = 24$. The $D/h = 24$ peclet run is at 9cb691a; it stays
+within 1 % of the $D/h = 16$ run at 0f0e2bd. The $D/h = 24$ runs end at $t = 60$, so their
+statistics window, $t \in [50, 60]$, is a tenth of the $D/h = 16$ one: we compare drift and slip
+there, not the noisier profiles.
 
 ```{python}
 #| label: tbl-transient
 #| tbl-cap: "Drift velocity in the start-up transient at two resolutions, and drift and slip over t in [50, 60] where a run reaches t = 60."
-rows = [("peclet.flow, D/h = 16", pec), ("peclet.flow, D/h = 24", ld("peclet_closed_d24_t60")),
+rows = [("peclet.flow, D/h = 16", pec), ("peclet.flow 9cb691a, D/h = 24", ld("peclet_closed_d24_t60")),
         ("TBFsolver no smoothing, D/h = 16", tbfns),
         ("TBFsolver no smoothing, D/h = 24", ld("tbf_closed_nosmooth_d24_t60")),
         ("TBFsolver, D/h = 16", tbf), ("TBFsolver, D/h = 24", ld("tbf_closed_d24_t5"))]
@@ -260,7 +329,7 @@ for lab, z in rows:
 
 At $D/h = 24$ the drift over $[50, 60]$ is 0.810 in peclet and 0.808 in TBFsolver without
 smoothing (+0.2 %); the slip is 0.806 and 0.808 (−0.2 %). How noisy so short a window is shows
-at $D/h = 16$: over $[50, 60]$ the two codes give 0.793 and 0.760, over $[50, 150]$ 0.806 and 0.811.
+at $D/h = 16$: over $[50, 60]$ the two codes give 0.832 and 0.760, over $[50, 150]$ 0.811 and 0.811.
 
 **An independent reference.** Loisy, Naso & Spelt computed free swarms of exactly these E1 bubbles
 with a level-set method (one field; bubbles never touch at this void fraction). Eight bubbles in a
@@ -278,9 +347,9 @@ The property ratios matter (0.81 → 0.74). At Loisy's own ratios peclet is 7 % 
 result; we have not traced that difference. No bubbles merged in either single-field run (closest
 gaps $0.22D$ and $0.30D$).
 
-**Reading.** In the column, peclet and TBFsolver without smoothing agree to about 1 % in drift and
-slip at both resolutions, and the lone-bubble difference at $D/h = 16$ closes as TBFsolver is
-refined. The open point is the 7 % against Loisy et al. at their property ratios.
+**Reading.** In the column, peclet and TBFsolver without smoothing agree to 0.1 % in drift and
+2.5 % in slip at $D/h = 16$, and to 0.2 % in both at $D/h = 24$; the lone-bubble difference at
+$D/h = 16$ closes as TBFsolver is refined. The open point is the 7 % against Loisy et al. at their property ratios.
 
 ## The collision fix
 
@@ -310,13 +379,15 @@ are bitwise identical. Design and gates:
 ## Cost
 
 ::: {.callout-note}
-## Measured before momentum advection was on
-The CPU and GPU timings in the tables below were measured without momentum advection and with the
-Laplacian viscous term (`peclet.flow` 353baa8, 2ea4c65, 7af6dee, e4f75df); they have not been
-re-measured. On the RTX 5080 the column run of this page, with advection and the full viscous
-stress at 9cb691a, took a median 17 ms per step (14 ms in its 500-step smoke run), against the
-13.5 ms in the GPU table. With advection the time step stays at the capillary limit; the run to
-$t = 150$ took 2.6 % more steps.
+## Measured before the current solver
+Each timing below carries the `peclet.flow` commit it was measured at. The CPU and GPU tables were
+measured without momentum advection and with the Laplacian viscous term (353baa8, 2ea4c65,
+7af6dee, e4f75df); they have not been re-measured. On the RTX 5080 the column run with advection
+and the full viscous stress at 9cb691a took a median 17 ms per step (14 ms in its 500-step smoke
+run), against the 13.5 ms in the GPU table. With advection the time step stays at the capillary
+limit; the run to $t = 150$ took 2.6 % more steps. **Timing at 0f0e2bd pending (quiet machine):**
+the run on this page shared its host with other jobs, so its time per step is not quoted. It took
+97 049 steps (9cb691a: 96 779) and 9.6 pressure iterations per step on average (11.4).
 :::
 
 Measured on **Snellius genoa nodes** (2 × AMD EPYC 9654), pressure to relative residual $10^{-8}$
@@ -326,20 +397,21 @@ runs in job 28464076 (2026-10-22), `peclet.flow` 353baa8 with core v1.7.0 — th
 is the row shown. TBFsolver and the 192-core rows are job 28238662 (2026-10-17, median of three,
 `peclet.flow` 2ea4c65, not re-measured).
 
-| ms per step, 24 cores | peclet.flow | TBFsolver |
-|---|---|---|
-| 1 × 24 threads | **68.0** | — |
-| 3 MPI × 8 threads (one rank per CCD) | 78.5 | — |
-| 6 × 4 | 81.7 | — |
-| 12 × 2 | 82.1 | — |
-| 24 × 1 | 85.5 | — |
-| 8 × 3 | 100.1 | **45** |
-| **192 cores** (64 × 3; 2ea4c65) | 57 | 25 |
+| ms per step, 24 cores | peclet.flow | TBFsolver | `peclet.flow` |
+|---|---|---|---|
+| 1 × 24 threads | **68.0** | — | 353baa8 |
+| 3 MPI × 8 threads (one rank per CCD) | 78.5 | — | 353baa8 |
+| 6 × 4 | 81.7 | — | 353baa8 |
+| 12 × 2 | 82.1 | — | 353baa8 |
+| 24 × 1 | 85.5 | — | 353baa8 |
+| 8 × 3 | 100.1 | **45** | 353baa8 |
+| **192 cores** (64 × 3) | 57 | 25 | 2ea4c65 |
 
 | ms per step, one GPU | V-cycle `"auto"` (default) | V-cycle `"fp64"` | `peclet.flow` |
 |---|---|---|---|
 | RTX 5080 (workstation, 2026-10-19) | **13.5** | 16.6 | main since 7af6dee |
 | H100 (Snellius) | 16.1 | 16.9 | e4f75df, before the coarse-grid work |
+| RTX 5080, 0f0e2bd | pending (quiet machine) | | 0f0e2bd |
 
 Time steps are equal (≈ 1.55 × 10⁻³ in both), so cost per step is cost per simulated time. The
 2026-10-03 table solved the pressure to $10^{-10}$; at that tolerance, at 2ea4c65, the 8 × 3, 1 × 24
@@ -385,8 +457,8 @@ python scripts/case.py
 python scripts/make_tbf_case.py --out tbfsolver/run150 && cp TBFsolver tbfsolver/run150/
 (cd tbfsolver/run150 && OMP_NUM_THREADS=3 mpirun -np 8 --bind-to none ./TBFsolver > run.log)
 python scripts/tbf_read.py tbfsolver/run150 --out data/tbf_closed_t150.npz
-# peclet.flow (GPU or CPU build of peclet-flow main, 9cb691a or later: momentum advection and the
-# full viscous stress are its defaults)
+# peclet.flow (GPU or CPU build of peclet-flow main, 0f0e2bd or later: momentum advection, the
+# full viscous stress and the sharp viscous interface stress are its defaults)
 python scripts/run_peclet.py --out peclet/run
 python scripts/peclet_reduce.py peclet/run --out data/peclet_closed.npz --log peclet/run.log
 # resolution check: BUBBLE_COLUMN_CELLS_PER_D=24 before either code's commands
