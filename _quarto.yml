@@ -190,6 +190,8 @@ filters:
   # Meta description from each page's subtitle, at RENDER time for the same freeze reason the
   # badge filter documents. See the header of _landing.lua (also for what was tried and cut).
   - _landing.lua
+  # A dated note on top of a page whose results are to be recomputed; at RENDER time, as the two above.
+  - _revision-notes.lua
 
 execute:
   freeze: auto
