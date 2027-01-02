@@ -21,6 +21,10 @@ local NOTES = {
   ["single-bubble-injection"] = "In the runs on this page " .. HALF_CELL .. ", and " .. SLEEPING .. ". " .. AGAIN .. ".",
   ["hcs-clustering"] = "In the runs with gas on this page " .. HALF_CELL .. ". " .. AGAIN
     .. ". The runs without gas are not affected.",
+  ["tumbling-cubes"] = "The runs on this page were made with a version of peclet.dem in which bodies that slide on each other feel too much "
+    .. "friction. The slope of the cubes in the drum is probably too steep. " .. AGAIN .. ".",
+  ["rotating-drum"] = "The runs on this page were made with a version of peclet.dem in which grains that slide on each other feel too much "
+    .. "friction. In drums like this one the slope came out 1 to 7 degrees too steep; for this page it has not been measured. " .. AGAIN .. ".",
 }
 
 -- The directory name of the page being rendered, e.g. "fluidized-bed".
