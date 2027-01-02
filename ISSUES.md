@@ -744,6 +744,9 @@ inside `step()` when β ≤ 0. Full matrix on the merged tree: `tests/kokkos` 36
 
 
 ## DEM drum-mixing circulation period ~1.3-1.5x too long (impulse solver)
+- **Corrected, January 2027:** the fix below is wrong. The correction of the positions carries no force, so counting it as load gives too much
+  friction (0.3 acts like 0.34 to 0.51 in five layers of sliding spheres). The drum agrees without it, since the solver no longer loses loaded
+  contacts. A repair is in work.
 - **Status:** RESOLVED (dem `eb89790`, 2026-07-23): the position projection was a second
   normal-force channel invisible to the Coulomb bound, so a jostled bed's friction saturated at a
   fraction of mu*N (wall layer slid 99% of the time at 27-66% of wall speed; Hertz reference

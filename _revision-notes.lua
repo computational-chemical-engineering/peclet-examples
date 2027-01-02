@@ -30,11 +30,18 @@ local NOTES = {
   ["stirred-column"] = sliding("peclet.dem 1.1.0") .. "The effect on this page has not been measured. " .. AGAIN .. ".",
   ["pall-ring-packing"] = sliding("peclet.dem 1.1.0") .. "The rings may therefore come to rest in a looser or denser packing than they should; the effect on the "
     .. "porosity has not been measured. " .. AGAIN .. ".",
+  ["dem-bulk-dosta2024"] = "This page explains the agreement in the drum by a rule for the friction that has since been found to be wrong: it "
+    .. "gives too much friction. With the code of today the two mixing peaks of the drum come at 2.52 and 4.49 s without that rule and at 2.46 "
+    .. "and 4.35 s with it. The silo and the impact have not been run again. The page will be computed again and its explanation rewritten.",
+  ["sanity-checks"] = "Check 5 on this page is wrong. It reports a sideways speed of 2.97 for two spinning grains that collide and calls that "
+    .. "right; the exact value is 1.44. Without gravity this version of peclet.dem gave too much friction. The repaired code gives 1.440. The "
+    .. "other checks do not depend on this. The page will be computed again with the exact value.",
 }
 
 local WHEN = {
   ["tumbling-cubes"] = "January 2027", ["rotating-drum"] = "January 2027",
   ["stirred-column"] = "January 2027", ["pall-ring-packing"] = "January 2027",
+  ["dem-bulk-dosta2024"] = "January 2027", ["sanity-checks"] = "January 2027",
 }
 
 -- The directory name of the page being rendered, e.g. "fluidized-bed".
