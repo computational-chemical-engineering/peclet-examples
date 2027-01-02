@@ -12,6 +12,10 @@
 local HALF_CELL = "each grain reads the gas velocity half a grid cell away from its own position"
 local SLEEPING = "grains at rest could ignore the gas"
 local AGAIN = "They will be computed again with corrected versions; please do not rely on their numbers until then"
+local function sliding(version)
+  return "The runs on this page were made with " .. version .. ", in which grains that slide on each other under gravity feel too much friction. "
+end
+local OCTOBER = "a development version of peclet.dem of October 2026"
 
 local NOTES = {
   ["fluidized-bed"] = "In the runs on this page " .. HALF_CELL .. ". In the small bed, moreover, " .. SLEEPING
@@ -21,10 +25,17 @@ local NOTES = {
   ["single-bubble-injection"] = "In the runs on this page " .. HALF_CELL .. ", and " .. SLEEPING .. ". " .. AGAIN .. ".",
   ["hcs-clustering"] = "In the runs with gas on this page " .. HALF_CELL .. ". " .. AGAIN
     .. ". The runs without gas are not affected.",
-  ["tumbling-cubes"] = "The runs on this page were made with a version of peclet.dem in which bodies that slide on each other feel too much "
-    .. "friction. The slope of the cubes in the drum is probably too steep. " .. AGAIN .. ".",
-  ["rotating-drum"] = "The runs on this page were made with a version of peclet.dem in which grains that slide on each other feel too much "
-    .. "friction. In drums like this one the slope came out 1 to 7 degrees too steep; for this page it has not been measured. " .. AGAIN .. ".",
+  ["tumbling-cubes"] = sliding("peclet.dem 1.0.0") .. "The slope of the cubes in the drum is probably too steep. " .. AGAIN .. ".",
+  ["rotating-drum"] = sliding("peclet.dem 1.0.0") .. "In two other drums of spheres the slope came out 3 to 7 degrees too steep with this version; for this page it "
+    .. "has not been measured. " .. AGAIN .. ".",
+  ["stirred-column"] = sliding(OCTOBER) .. "The effect on this page has not been measured. " .. AGAIN .. ".",
+  ["pall-ring-packing"] = sliding(OCTOBER) .. "The rings may therefore come to rest in a looser or denser packing than they should; the effect on the "
+    .. "porosity has not been measured. " .. AGAIN .. ".",
+}
+
+local WHEN = {
+  ["tumbling-cubes"] = "January 2027", ["rotating-drum"] = "January 2027",
+  ["stirred-column"] = "January 2027", ["pall-ring-packing"] = "January 2027",
 }
 
 -- The directory name of the page being rendered, e.g. "fluidized-bed".
@@ -40,7 +51,7 @@ function Pandoc(doc)
   end
   local callout = quarto.Callout({
     type = "warning",
-    title = "To be recomputed (December 2026)",
+    title = "To be recomputed (" .. (WHEN[page_slug()] or "December 2026") .. ")",
     content = pandoc.read(note, "markdown").blocks,
   })  -- returns two values: insert takes the first
   doc.blocks:insert(1, callout)
