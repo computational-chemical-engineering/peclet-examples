@@ -15,7 +15,6 @@ local AGAIN = "They will be computed again with corrected versions; please do no
 local function sliding(version)
   return "The runs on this page were made with " .. version .. ", in which grains that slide on each other under gravity feel too much friction. "
 end
-local OCTOBER = "a development version of peclet.dem of October 2026"
 
 local NOTES = {
   ["fluidized-bed"] = "In the runs on this page " .. HALF_CELL .. ". In the small bed, moreover, " .. SLEEPING
@@ -28,8 +27,8 @@ local NOTES = {
   ["tumbling-cubes"] = sliding("peclet.dem 1.0.0") .. "The slope of the cubes in the drum is probably too steep. " .. AGAIN .. ".",
   ["rotating-drum"] = sliding("peclet.dem 1.0.0") .. "In two other drums of spheres the slope came out 3 to 7 degrees too steep with this version; for this page it "
     .. "has not been measured. " .. AGAIN .. ".",
-  ["stirred-column"] = sliding(OCTOBER) .. "The effect on this page has not been measured. " .. AGAIN .. ".",
-  ["pall-ring-packing"] = sliding(OCTOBER) .. "The rings may therefore come to rest in a looser or denser packing than they should; the effect on the "
+  ["stirred-column"] = sliding("peclet.dem 1.1.0") .. "The effect on this page has not been measured. " .. AGAIN .. ".",
+  ["pall-ring-packing"] = sliding("peclet.dem 1.1.0") .. "The rings may therefore come to rest in a looser or denser packing than they should; the effect on the "
     .. "porosity has not been measured. " .. AGAIN .. ".",
 }
 
